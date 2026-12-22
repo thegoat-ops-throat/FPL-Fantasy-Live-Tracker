@@ -93,13 +93,13 @@
 /* Touchline 3.7 · composite trade breakdown */
 .trade-factor-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}.trade-factor-box{border:1px solid #3c6078;border-radius:12px;background:#19364d;padding:13px;min-width:0}.trade-factor-box>strong{font-size:13px;display:block;margin-bottom:9px}.trade-factor-player{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #34516a;font-size:13px}.trade-factor-player strong{color:var(--lime);white-space:nowrap}.trade-factor-player small{font-size:11px;color:#a6bac9}.trade-factor-total{margin-top:11px;font-weight:800;font-size:13px}.trade-factor-heading{margin:17px 0 8px;font-size:16px}.trade-factor-table{overflow-x:auto}.trade-factor-table table{width:100%;border-collapse:collapse;font-size:12px}.trade-factor-table th,.trade-factor-table td{padding:10px 9px;text-align:right;border-bottom:1px solid #34516a}.trade-factor-table th:first-child,.trade-factor-table td:first-child{text-align:left}.trade-factor-table small{color:#b5c5d4}.trade-factor-table th{color:#b9cfdf;font-size:11px}.trade-score .value{font-variant-numeric:tabular-nums}@media(max-width:600px){.trade-factor-grid{grid-template-columns:1fr}.trade-factor-table table{min-width:490px}}
 
-/* v4.2 · all-player scouting leaderboard */
+/* v4.4 · all-player scouting leaderboard */
 .version-chip{display:inline-block;vertical-align:middle;font-size:10px;letter-spacing:.05em;background:#36566a;color:#d7f69a;padding:4px 7px;border-radius:6px}
 .pb-controls{display:grid;grid-template-columns:repeat(3,minmax(160px,1fr));gap:12px;margin-bottom:15px}
 .pb-week-wrap{display:flex;gap:5px}.pb-week-wrap select{flex:1;min-width:0}.pb-week-wrap button{min-width:35px;color:#ddf4ac;border:1px solid #50728a;background:#1f3c55;border-radius:9px;font-size:22px;cursor:pointer}
 .pb-week-wrap button:disabled{opacity:.4;cursor:not-allowed}.pb-score{font-weight:900;color:var(--lime)}.pb-sub{font-size:10px;color:#adc2d2}.pb-overall{display:inline-block;padding:7px 9px;background:#224258;border:1px solid #4b6b83;border-radius:8px;color:#d1f47a;font-weight:900;white-space:nowrap}
 @media(max-width:800px){.pb-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:490px){.pb-controls{grid-template-columns:1fr}}
-</style>
+.pb-retry{display:inline-block;margin-left:10px;padding:5px 12px;border:1px solid #91c6e6;border-radius:7px;background:#204462;color:white;cursor:pointer}</style>
 </head>
 <body>
 <div class="topbar"><div class="wrap top-inner"><div class="brand-mini">TOUCHLINE<b>.</b></div><div class="topright"><span id="pulse" class="pulse"></span><span id="small-status" class="sync-mini">Connecting to Draft…</span></div></div></div>
@@ -723,12 +723,23 @@ async function loadPlayerBoard(gw){
  pbState.fetching=true;$('pb-summary').textContent=`Loading GW${week} from Draft…`;
  try{
   let payload=pbState.cache.get(week);
-  if(!payload){const res=await fetch('/api/player-leaderboard?gw='+week,{cache:'no-store'});const json=await res.json();if(!res.ok)throw Error(json.error||'HTTP '+res.status);payload=json;pbState.cache.set(week,payload)}
+  if(!payload){
+   const res=await fetch('/api/player-leaderboard?gw='+week,{cache:'no-store'});
+   const raw=await res.text();let json;
+   try{json=JSON.parse(raw)}catch(e){throw Error(raw.trim().startsWith('<')?'Render returned HTML instead of leaderboard JSON. Check the server deployment.':'Server returned an incomplete leaderboard response. Retry in a moment.')} 
+   if(!res.ok)throw Error(json.error||'Leaderboard endpoint HTTP '+res.status);
+   if(!json||!Array.isArray(json.players)||!Array.isArray(json.clubs)||!Array.isArray(json.matches))throw Error('Incomplete leaderboard data from the server');
+   payload=json;pbState.cache.set(week,payload);
+  }
   pbState.gameweek=week;pbState.payload=payload;pbState.page=0;pbBuildControls(payload);
   pbState.rated=pbRatePlayers(payload.players,payload.current_gameweek);
   renderPlayerBoard();
- }catch(err){$('pb-summary').textContent='Player leaderboard unavailable';$('pb-rows').innerHTML='<tr><td colspan="11">'+esc(err.message)+'. Verify server.py v4.2 is deployed and Draft API data is reachable.</td></tr>'}
- finally{pbState.fetching=false}
+ }catch(err){
+  $('pb-summary').textContent='Player leaderboard loading / unavailable';
+  $('pb-rows').innerHTML='<tr><td colspan="11">'+esc(err.message)+' <button type="button" class="pb-retry" id="pb-retry">Retry</button> Check /api/version if this continues.</td></tr>';
+  const retry=$('pb-retry');if(retry)retry.addEventListener('click',()=>loadPlayerBoard(week));
+  if(String(err.message).includes('still loading')&&pbState.pendingRetry!==week){pbState.pendingRetry=week;setTimeout(()=>{if(currentView==='playerboard'&&pbState.pendingRetry===week){pbState.pendingRetry=null;loadPlayerBoard(week)}},6000)}
+ }finally{pbState.fetching=false}
 }
 $('pb-week').addEventListener('change',e=>loadPlayerBoard(Number(e.target.value)));
 $('pb-week-prev').addEventListener('click',()=>loadPlayerBoard(Math.max(1,(pbState.gameweek||1)-1)));

@@ -4,7 +4,7 @@ Run: python server.py. On Render: Start Command = python server.py.
 No FPL account password or API key is needed for public Draft endpoints.
 """
 import json
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs, urlparse
 import os
 import threading
 import time
@@ -38,6 +38,13 @@ REFRESH_SECONDS = 300
 HISTORY_REFRESH_SECONDS = 6 * 3600
 FETCH_TIMEOUT = 16
 state_lock = threading.RLock()
+# Cached from the ordinary five-minute data worker. The leaderboard HTTP request
+# must never start multiple upstream calls: Render can terminate such requests
+# before a complete JSON response reaches the browser.
+player_data_lock = threading.RLock()
+player_bootstrap_cache = None
+player_live_cache = {}
+
 
 
 def default_state():
@@ -256,6 +263,9 @@ def projected_subs(roster):
 
 def week_data(gw, bootstrap, events, players_db, clubs_db):
     live = fetch(f'/event/{gw}/live')
+    if isinstance(live, dict) and live.get('elements'):
+        with player_data_lock:
+            player_live_cache[gw] = live
     elements = live.get('elements', {}) if isinstance(live, dict) else {}
     if not isinstance(elements, (list, dict)):
         raise ValueError(f'GW{gw}: no Draft live player points')
@@ -679,6 +689,9 @@ def worker():
     while True:
         try:
             bootstrap = fetch('/bootstrap-static')
+            with player_data_lock:
+                global player_bootstrap_cache
+                player_bootstrap_cache = bootstrap
             current, events = event_info(bootstrap)
             player_db, clubs = player_index(bootstrap), club_index(bootstrap)
             with state_lock:
@@ -767,15 +780,37 @@ def player_leaderboard_payload(gw):
         cached = _leaderboard_cache.get(gw)
         if cached and now-cached[0] < (120 if gw == current else 3600):
             return cached[1]
-    bootstrap = fetch('/bootstrap-static')
+    # Fail fast with a complete JSON error while the background worker loads.
+    # In particular, do not hold an HTTP request open on two remote Draft calls.
+    with player_data_lock:
+        bootstrap = player_bootstrap_cache
+        live = player_live_cache.get(gw)
+    if not isinstance(bootstrap, dict):
+        raise RuntimeError('Player database is still loading. Try again shortly.')
+    if not isinstance(live, dict):
+        raise RuntimeError(f'GW{gw} player data is still loading. Try again shortly.')
     players_db, clubs = player_index(bootstrap), club_index(bootstrap)
-    live = fetch(f'/event/{gw}/live')
     elements = live.get('elements', {}) if isinstance(live, dict) else {}
     if isinstance(elements, list):
         elements = {str(x.get('id')): x for x in elements if isinstance(x, dict)}
     if not isinstance(elements, dict) or not elements:
         raise ValueError(f'Official GW{gw} player data is not yet available')
-    fixture_by_club = fixtures_index(live, gw)
+    # Cached fixture results are stored with each completed/current GW refresh.
+    # Avoid fixtures_index() here because it can make another slow API request.
+    with state_lock:
+        saved_fixtures = load().get('club_results', {}).get(str(gw), [])
+    fixture_rows = rows(live.get('fixtures', []))
+    if not fixture_rows:
+        fixture_rows = rows(saved_fixtures)
+    fixture_by_club = {}
+    for fixture in fixture_rows:
+        home, away = safe_int(fixture.get('team_h') or fixture.get('home')), safe_int(fixture.get('team_a') or fixture.get('away'))
+        if not home or not away:
+            continue
+        item = {'home':home, 'away':away, 'started':bool(fixture.get('started')),
+                'finished':bool(fixture.get('finished') or fixture.get('finished_provisional'))}
+        fixture_by_club.setdefault(home, []).append(item)
+        fixture_by_club.setdefault(away, []).append(item)
     matches = []
     seen = set()
     for fixture_list in fixture_by_club.values():
@@ -850,7 +885,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split('?', 1)[0]
         if path == '/api/version':
-            self._json_reply(200, {'version':'4.2', 'trade_analyzer':'six-factor composite', 'player_leaderboard':'gameweek+opponent', 'build':'2026-12-19'})
+            self._json_reply(200, {'version':'4.4', 'trade_analyzer':'six-factor composite', 'player_leaderboard':'gameweek+opponent', 'build':'2026-12-21'})
         elif path == '/api/player-leaderboard':
             requested = parse_qs(urlparse(self.path).query).get('gw', [''])[0]
             with state_lock:
@@ -869,7 +904,7 @@ class Handler(SimpleHTTPRequestHandler):
             gw = status.get('gameweek')
             current_teams = status.get('players', {}).get(str(gw), {})
             self._json_reply(200, {
-                'version': '4.2', 'gameweek': gw, 'status': status.get('status'),
+                'version': '4.4', 'gameweek': gw, 'status': status.get('status'),
                 'free_agents_complete': status.get('free_agents', {}).get('complete', False),
                 'free_agents_count': len(status.get('free_agents', {}).get('players', [])),
                 'free_agents_note': status.get('free_agents', {}).get('note'),
@@ -905,5 +940,5 @@ class Handler(SimpleHTTPRequestHandler):
 if __name__ == '__main__':
     threading.Thread(target=worker, daemon=True).start()
     port = int(os.environ.get('PORT', '8000'))
-    print(f'Touchline 4.2 listening on 0.0.0.0:{port}', flush=True)
+    print(f'Touchline 4.4 listening on 0.0.0.0:{port}', flush=True)
     ThreadingHTTPServer(('0.0.0.0', port), Handler).serve_forever()
