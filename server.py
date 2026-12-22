@@ -733,6 +733,99 @@ def worker():
         time.sleep(REFRESH_SECONDS)
 
 
+
+# Leaderboard cache is only a performance optimization; historical weeks are fetched from
+# official Draft event endpoints, not invented from latest-week projections.
+_leaderboard_cache = {}
+_leaderboard_lock = threading.Lock()
+
+def player_leaderboard_payload(gw):
+    with state_lock:
+        state = load()
+        current = safe_int(state.get('gameweek'), 1)
+        if not (1 <= gw <= current <= 38):
+            raise ValueError('Choose a Gameweek from 1 through the current Gameweek')
+        known = state.get('players', {})
+        league_rosters = known.get(str(gw), {})
+        if len(league_rosters) < len(MANAGERS):
+            available = sorted((safe_int(k) for k in known if safe_int(k) <= current), reverse=True)
+            league_rosters = next((known[str(k)] for k in available if all(
+                len(known[str(k)].get(m['name'], {}).get('roster', [])) == 15 for m in MANAGERS)), {})
+        owners = {safe_int(pl.get('id')): m['name'] for m in MANAGERS
+                  for pl in league_rosters.get(m['name'], {}).get('roster', [])}
+        current_pool = state.get('free_agents', {}).get('players', [])
+        pool_lookup = {safe_int(pl.get('id')): pl for pl in current_pool}
+        current_teams = known.get(str(current), {})
+        roster_lookup = {}
+        for name, team in current_teams.items():
+            predictions = {safe_int(pr.get('id')): pr for pr in team.get('projections', [])}
+            for pl in team.get('roster', []):
+                roster_lookup[safe_int(pl.get('id'))] = (pl, predictions.get(safe_int(pl.get('id')), {}))
+    import time
+    now = time.monotonic()
+    with _leaderboard_lock:
+        cached = _leaderboard_cache.get(gw)
+        if cached and now-cached[0] < (120 if gw == current else 3600):
+            return cached[1]
+    bootstrap = fetch('/bootstrap-static')
+    players_db, clubs = player_index(bootstrap), club_index(bootstrap)
+    live = fetch(f'/event/{gw}/live')
+    elements = live.get('elements', {}) if isinstance(live, dict) else {}
+    if isinstance(elements, list):
+        elements = {str(x.get('id')): x for x in elements if isinstance(x, dict)}
+    if not isinstance(elements, dict) or not elements:
+        raise ValueError(f'Official GW{gw} player data is not yet available')
+    fixture_by_club = fixtures_index(live, gw)
+    matches = []
+    seen = set()
+    for fixture_list in fixture_by_club.values():
+        for fixture in fixture_list:
+            key = (fixture['home'], fixture['away'])
+            if key not in seen:
+                seen.add(key)
+                matches.append({'home': fixture['home'], 'away': fixture['away'],
+                                'home_short': clubs.get(fixture['home'], {}).get('short', '—'),
+                                'away_short': clubs.get(fixture['away'], {}).get('short', '—')})
+    entries = []
+    for pid, info in players_db.items():
+        if info['position_type'] not in (1,2,3,4):
+            continue
+        live_info = elements.get(str(pid), {})
+        stats = live_info.get('stats', {}) if isinstance(live_info, dict) else {}
+        extra = pool_lookup.get(pid, {})
+        roster, prediction = roster_lookup.get(pid, ({}, {}))
+        fixture = fixture_display(info['club_id'], fixture_by_club, clubs)
+        entries.append({
+            'id':pid,'name':info['name'],'position_type':info['position_type'],
+            'club':clubs.get(info['club_id'],{}).get('short','—'), 'club_id':info['club_id'],
+            'owner':owners.get(pid, 'Free agent*'),
+            'gw_points':stats.get('total_points') if isinstance(stats.get('total_points'),int) else None,
+            'gw_minutes':safe_int(stats.get('minutes')),
+            'auto_form': info.get('auto_form'), 'auto_points_per_game': info.get('auto_points_per_game'),
+            'auto_minutes':info.get('auto_minutes'),'auto_xg':info.get('auto_xg'),'auto_xa':info.get('auto_xa'),
+            'injury_status':info.get('availability'),'injury_news':info.get('injury_news'),
+            'chance_next':info.get('chance_next'),
+            'projected_points':prediction.get('projected_points', extra.get('projected_points')),
+            'avg_recent':prediction.get('avg_recent',extra.get('avg_recent')),
+            'minutes_projection':prediction.get('minutes_projection'),
+            'matchup_multiplier':prediction.get('matchup_multiplier'),
+            'availability_factor':prediction.get('availability_factor'),
+            **fixture,
+        })
+    payload = {
+        'gameweek':gw,'current_gameweek':current,
+        'ratings_are_current':True,'owner_snapshot_note':f'Ownership inferred from tracked roster snapshots; verify official Draft transactions.',
+        'clubs':[{'id':k,'name':v['name'],'short':v['short']} for k,v in sorted(clubs.items())],
+        'matches':matches,'players':entries,
+        'notice':('Overall values reflect current-season data, not historical ratings. '
+                  'Only GW points and fixtures change with the Gameweek selector. '
+                  'Free-agent status may have changed since the roster snapshot.')
+    }
+    with _leaderboard_lock:
+        _leaderboard_cache[gw] = (now, payload)
+    return payload
+
+
 class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
         # Prevent HTML/JS from remaining stale after Render redeploys.
@@ -757,14 +850,26 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split('?', 1)[0]
         if path == '/api/version':
-            self._json_reply(200, {'version':'4.1', 'trade_analyzer':'six-factor composite', 'build':'2026-11-07'})
+            self._json_reply(200, {'version':'4.2', 'trade_analyzer':'six-factor composite', 'player_leaderboard':'gameweek+opponent', 'build':'2026-12-19'})
+        elif path == '/api/player-leaderboard':
+            requested = parse_qs(urlparse(self.path).query).get('gw', [''])[0]
+            with state_lock:
+                latest = safe_int(load().get('gameweek'), 1)
+            try:
+                week = int(requested) if requested else latest
+                if week < 1 or week > latest: raise ValueError('Invalid Gameweek')
+                self._json_reply(200, player_leaderboard_payload(week))
+            except (ValueError, TypeError) as ex:
+                self._json_reply(400, {'error':str(ex)})
+            except Exception as ex:
+                self._json_reply(503, {'error':'Official Draft data unavailable: '+str(ex)})
         elif path == '/api/diagnostics':
             with state_lock:
                 status = load()
             gw = status.get('gameweek')
             current_teams = status.get('players', {}).get(str(gw), {})
             self._json_reply(200, {
-                'version': '4.1', 'gameweek': gw, 'status': status.get('status'),
+                'version': '4.2', 'gameweek': gw, 'status': status.get('status'),
                 'free_agents_complete': status.get('free_agents', {}).get('complete', False),
                 'free_agents_count': len(status.get('free_agents', {}).get('players', [])),
                 'free_agents_note': status.get('free_agents', {}).get('note'),
@@ -800,5 +905,5 @@ class Handler(SimpleHTTPRequestHandler):
 if __name__ == '__main__':
     threading.Thread(target=worker, daemon=True).start()
     port = int(os.environ.get('PORT', '8000'))
-    print(f'Touchline 2.0 listening on 0.0.0.0:{port}', flush=True)
+    print(f'Touchline 4.2 listening on 0.0.0.0:{port}', flush=True)
     ThreadingHTTPServer(('0.0.0.0', port), Handler).serve_forever()

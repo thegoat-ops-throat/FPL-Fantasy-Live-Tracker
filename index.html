@@ -92,6 +92,13 @@
 
 /* Touchline 3.7 · composite trade breakdown */
 .trade-factor-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}.trade-factor-box{border:1px solid #3c6078;border-radius:12px;background:#19364d;padding:13px;min-width:0}.trade-factor-box>strong{font-size:13px;display:block;margin-bottom:9px}.trade-factor-player{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #34516a;font-size:13px}.trade-factor-player strong{color:var(--lime);white-space:nowrap}.trade-factor-player small{font-size:11px;color:#a6bac9}.trade-factor-total{margin-top:11px;font-weight:800;font-size:13px}.trade-factor-heading{margin:17px 0 8px;font-size:16px}.trade-factor-table{overflow-x:auto}.trade-factor-table table{width:100%;border-collapse:collapse;font-size:12px}.trade-factor-table th,.trade-factor-table td{padding:10px 9px;text-align:right;border-bottom:1px solid #34516a}.trade-factor-table th:first-child,.trade-factor-table td:first-child{text-align:left}.trade-factor-table small{color:#b5c5d4}.trade-factor-table th{color:#b9cfdf;font-size:11px}.trade-score .value{font-variant-numeric:tabular-nums}@media(max-width:600px){.trade-factor-grid{grid-template-columns:1fr}.trade-factor-table table{min-width:490px}}
+
+/* v4.2 · all-player scouting leaderboard */
+.version-chip{display:inline-block;vertical-align:middle;font-size:10px;letter-spacing:.05em;background:#36566a;color:#d7f69a;padding:4px 7px;border-radius:6px}
+.pb-controls{display:grid;grid-template-columns:repeat(3,minmax(160px,1fr));gap:12px;margin-bottom:15px}
+.pb-week-wrap{display:flex;gap:5px}.pb-week-wrap select{flex:1;min-width:0}.pb-week-wrap button{min-width:35px;color:#ddf4ac;border:1px solid #50728a;background:#1f3c55;border-radius:9px;font-size:22px;cursor:pointer}
+.pb-week-wrap button:disabled{opacity:.4;cursor:not-allowed}.pb-score{font-weight:900;color:var(--lime)}.pb-sub{font-size:10px;color:#adc2d2}.pb-overall{display:inline-block;padding:7px 9px;background:#224258;border:1px solid #4b6b83;border-radius:8px;color:#d1f47a;font-weight:900;white-space:nowrap}
+@media(max-width:800px){.pb-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:490px){.pb-controls{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -107,6 +114,7 @@
 <button type="button" class="navtab" data-view="activity">🔁 Transfers</button>
 <button type="button" class="navtab" data-view="trades">⚖️ Trade Analyzer</button>
 <button type="button" class="navtab" data-view="freeagents">🔎 Free Agents</button>
+<button type="button" class="navtab" data-view="playerboard">🏅 Player Leaderboard <span class="version-chip">NEW</span></button>
 </nav>
 <section class="view active" id="home">
 <div class="section-head"><div><div class="eyebrow">BIWEEKLY CHAMPIONSHIP</div><h2 id="current-title">Current round</h2><p>Each round contains two Gameweeks; standings start from zero for the next round.</p></div><span id="round-badge" class="chip current">LIVE ROUND</span></div>
@@ -121,6 +129,23 @@
 <section class="view" id="waivers"><div class="section-head"><div><div class="eyebrow">TRANSACTION CENTER</div><h2>Waiver-wire priority</h2><p>Estimated priority tracks reverse season standings as scores change, when full data is available.</p></div></div><div class="panel"><div id="waiver-ranks" class="rank-list"></div><p id="waiver-note" class="note-inline"></p></div><div class="panel soft"><div class="eyebrow">HOW IT WORKS</div><h2>Waiver rules</h2><p class="tiny">The Draft waiver queue can change after successful claims, so overall league rank alone does not reveal the current waiver priority. The estimated standings-based order updates automatically when all Gameweek scores are loaded. It is not the official claim-processing order; use official league priority to determine actual waivers.</p></div></section>
 <section class="view" id="activity"><div class="section-head"><div><div class="eyebrow">LEAGUE ACTIVITY</div><h2>Confirmed squad changes</h2><p>Only players actually added to or removed from a manager’s squad between two recorded Gameweeks appear here. Unsuccessful waiver requests are excluded.</p></div></div><div class="panel"><div class="activity-picker"><label class="tiny" for="activity-manager">Filter manager</label><select id="activity-manager"><option value="all">All managers</option><option value="DR">Daviel · DR</option><option value="EC">Eddy · EC</option><option value="AG">Albert · AG</option><option value="AA">Andrew · AA</option><option value="SG">Saul · SG</option><option value="JA">Jaden · JA</option></select></div><div id="activity-summary" class="activity-summary"></div><div id="activity-items" class="activity-grid"></div><p class="note-inline">Changes are confirmed from successive Draft Gameweek rosters after the later deadline has passed. The exact transaction mechanism (waiver, free-agent signing, or trade) is not assumed; individual add/drop pairings are shown only where unambiguous.</p></div></section>
 
+<section class="view" id="playerboard">
+ <div class="section-head"><div><div class="eyebrow">TOUCHLINE SCOUT · ALL PLAYERS</div><h2>Player Leaderboard <span class="version-chip">v4.2</span></h2><p>All Draft players, ranked by Touchline's six-factor overall value or actual points in a selected Gameweek. Find everyone facing a specific club.</p></div></div>
+ <div class="panel">
+  <div class="pb-controls">
+   <div class="fa-field"><label for="pb-week">Gameweek</label><div class="pb-week-wrap"><button id="pb-week-prev" type="button" aria-label="Previous Gameweek">‹</button><select id="pb-week"></select><button id="pb-week-next" type="button" aria-label="Next Gameweek">›</button></div></div>
+   <div class="fa-field"><label for="pb-vs">Opposition (playing against)</label><select id="pb-vs"><option value="all">All opponents</option></select></div>
+   <div class="fa-field"><label for="pb-position">Position</label><select id="pb-position"><option value="all">All positions</option><option value="1">GK</option><option value="2">DEF</option><option value="3">MID</option><option value="4">FWD</option></select></div>
+   <div class="fa-field"><label for="pb-sort">Rank by</label><select id="pb-sort"><option value="value">Overall value / 100</option><option value="gw">Selected GW points</option><option value="projected">Current GW projection</option><option value="form">Recent form</option><option value="ppg">Season points per game</option></select></div>
+   <div class="fa-field"><label for="pb-owner">Squad</label><select id="pb-owner"><option value="all">Everyone</option><option value="Free agent*">Not in tracked squads*</option></select></div>
+   <div class="fa-field search"><label for="pb-search">Player or club</label><input id="pb-search" type="search" placeholder="Search all players…" autocomplete="off"></div>
+  </div>
+  <p class="fa-summary" id="pb-summary">Open this tab to load the player pool…</p>
+  <div class="fa-table-wrap"><table class="fa-table"><thead><tr><th>#</th><th>Player</th><th>Position</th><th>Club</th><th>Playing against</th><th>Squad*</th><th>GW points</th><th>Proj.†</th><th>Form</th><th>PPG</th><th>Overall value</th></tr></thead><tbody id="pb-rows"><tr><td colspan="11">Waiting for verified Draft data…</td></tr></tbody></table></div>
+  <div class="fa-pagination"><span class="tiny" id="pb-page-label"></span><div class="segmented"><button type="button" id="pb-prev">Previous</button><button type="button" id="pb-next">Next</button></div></div>
+  <p class="note-inline" id="pb-note">Overall value uses the same six-factor scouting calculation as the Trade Analyzer. Ratings and projections are based on the latest available season information, not retrospectively reconstructed for past Gameweeks. †Projection is for the current Gameweek, not the selected historical Gameweek. *Squad ownership comes from tracked snapshots, not an official live transfer clearance.</p>
+ </div>
+</section>
 <section class="view" id="freeagents">
  <div class="section-head"><div><div class="eyebrow">TOUCHLINE SCOUT · PLAYER POOL</div><h2>Free Agent Rankings</h2><p>Search and rank every player not currently on the six tracked Draft squads—not just the top 10.</p></div></div>
  <div class="panel">
@@ -161,7 +186,7 @@ let currentView='home',selectedManager='Saul',selectedGW=null,selectedArchive=nu
 const names=()=>data.managers||fallbackManagers;
 const totalOrDash=n=>typeof n==='number'?n.toLocaleString():'—';
 function currentRound(){const gw=Math.max(1,Number(data.gameweek)||8);const first=gw%2===0?gw-1:gw;return data.rounds?.[`GW${first}–GW${first+1}`]||null}
-function tab(view){currentView=view;document.querySelectorAll('.navtab').forEach(btn=>btn.classList.toggle('active',btn.dataset.view===view));document.querySelectorAll('.view').forEach(node=>node.classList.toggle('active',node.id===view));if(view==='lineups')renderLineup();if(view==='archive')renderArchives();if(view==='activity')renderActivity();if(view==='freeagents')loadFreeAgents();window.scrollTo({top:0,behavior:'smooth'})}
+function tab(view){currentView=view;document.querySelectorAll('.navtab').forEach(btn=>btn.classList.toggle('active',btn.dataset.view===view));document.querySelectorAll('.view').forEach(node=>node.classList.toggle('active',node.id===view));if(view==='lineups')renderLineup();if(view==='archive')renderArchives();if(view==='activity')renderActivity();if(view==='freeagents')loadFreeAgents();if(view==='playerboard')loadPlayerBoard();window.scrollTo({top:0,behavior:'smooth'})}
 document.querySelectorAll('[data-view]').forEach(btn=>btn.addEventListener('click',()=>tab(btn.dataset.view)));
 // Initialize trade selectors on demand, including after live data refreshes.
 document.querySelector('[data-view="trades"]').addEventListener('click',()=>renderTrades());
@@ -649,7 +674,63 @@ for(const id of ['fa-search','fa-position','fa-sort','fa-availability'])$(id).ad
 $('fa-prev').addEventListener('click',()=>{faState.page=Math.max(0,faState.page-1);renderFreeAgents()});
 $('fa-next').addEventListener('click',()=>{faState.page++;renderFreeAgents()});
 
-function renderAll(){renderHome();renderOverall();renderWaivers();updateStatus();if(currentView==='archive')renderArchives();if(currentView==='lineups')renderLineup();if(currentView==='trades')renderTrades();if(currentView==='freeagents')loadFreeAgents();}
+
+// v4.2 - rostered + unrostered player leaderboard. GW results from official Draft live stats.
+const pbState={payload:null,gameweek:null,page:0,perPage:35,fetching:false,cache:new Map()};
+const pbPosition={1:'GK',2:'DEF',3:'MID',4:'FWD'};
+function pbSelectOptions(id,items,first){const select=$(id),prev=select.value;select.innerHTML=first+items.map(([value,label])=>`<option value="${esc(value)}">${esc(label)}</option>`).join('');if([...select.options].some(x=>x.value===prev))select.value=prev;}
+function pbBuildControls(payload){
+ const current=payload.current_gameweek,select=$('pb-week');
+ select.innerHTML=Array.from({length:current},(_,i)=>`<option value="${i+1}">GW${i+1}${i+1===current?' · Current':''}</option>`).join('');select.value=String(payload.gameweek);
+ pbSelectOptions('pb-vs',payload.clubs.map(x=>[String(x.id),x.name+' ('+x.short+')']),'<option value="all">All opponents</option>');
+ pbSelectOptions('pb-owner',names().map(x=>[x.name,x.name]),'<option value="all">Everyone</option><option value="Free agent*">Not in tracked squads*</option>');
+ $('pb-week-prev').disabled=payload.gameweek<=1;$('pb-week-next').disabled=payload.gameweek>=current;
+}
+function pbRatePlayers(players,gw){
+ const peers={};
+ const all=players.map(p=>({p,proj: p.projected_points===null||p.projected_points===undefined?null:{projected_points:p.projected_points,avg_recent:p.avg_recent,minutes_projection:p.minutes_projection,matchup_multiplier:p.matchup_multiplier,availability_factor:p.availability_factor}}));
+ for(const pos of [1,2,3,4])peers[pos]=all.filter(x=>x.p.position_type===pos).map(x=>tradeRaw(x.p,x.proj,gw));
+ const ctx={gw,peers};
+ return all.map(x=>({...x.p,overall:tradeRate(x.p,x.proj,ctx)}));
+}
+function pbNumber(v){const x=tradeNumeric(v);return x===null?null:x}
+function pbFmt(v){const n=pbNumber(v);return n===null?'—':n.toFixed(1)}
+function pbMatches(p,opponent,payload){if(opponent==='all')return true;const id=Number(opponent);return payload.matches.some(m=>(m.home===id&&m.away===p.club_id)||(m.away===id&&m.home===p.club_id));}
+function renderPlayerBoard(){
+ const payload=pbState.payload;if(!payload)return;
+ const needle=$('pb-search').value.trim().toLowerCase(),position=$('pb-position').value,opponent=$('pb-vs').value,owner=$('pb-owner').value,sort=$('pb-sort').value;
+ const rated=pbState.rated||[],filtered=rated.filter(p=>(position==='all'||p.position_type===Number(position))&&(owner==='all'||p.owner===owner)&&pbMatches(p,opponent,payload)&&(!needle||(p.name+' '+p.club+' '+p.owner).toLowerCase().includes(needle)));
+ const metric=p=>sort==='value'?pbNumber(p.overall.value):sort==='gw'?pbNumber(p.gw_points):sort==='projected'?pbNumber(p.projected_points):sort==='form'?pbNumber(p.auto_form):pbNumber(p.auto_points_per_game);
+ filtered.sort((a,b)=>{const x=metric(a),y=metric(b);return (x===null)-(y===null)||(y??-999)-(x??-999)||a.name.localeCompare(b.name)});
+ const pages=Math.max(1,Math.ceil(filtered.length/pbState.perPage));pbState.page=Math.min(pbState.page,pages-1);
+ const start=pbState.page*pbState.perPage;
+ $('pb-rows').innerHTML=filtered.slice(start,start+pbState.perPage).map((p,i)=>`<tr><td>${start+i+1}</td><td class="fa-name">${esc(p.name)}</td><td>${esc(pbPosition[p.position_type]||'—')}</td><td>${esc(p.club)}</td><td>${esc(p.opponent||'TBD')}</td><td>${esc(p.owner)}</td><td class="pb-score">${p.gw_points===null?'—':p.gw_points}</td><td>${pbFmt(p.projected_points)}</td><td>${pbFmt(p.auto_form)}</td><td>${pbFmt(p.auto_points_per_game)}</td><td><span class="pb-overall">${pbFmt(p.overall.value)}/100</span><div class="pb-sub">${p.overall.coverage}% data coverage</div></td></tr>`).join('')||'<tr><td colspan="11">No players match those filters.</td></tr>';
+ $('pb-summary').textContent=`GW${payload.gameweek} · ${filtered.length.toLocaleString()} matching players out of ${rated.length.toLocaleString()} · Sorted by ${$('pb-sort').selectedOptions[0].text} · Overall values reflect current season`;
+ $('pb-page-label').textContent=filtered.length?`${start+1}–${Math.min(start+pbState.perPage,filtered.length)} of ${filtered.length}`:'No matches';
+ $('pb-prev').disabled=pbState.page===0;$('pb-next').disabled=pbState.page>=pages-1;
+ $('pb-note').textContent=payload.notice+' Ownership: '+payload.owner_snapshot_note+' Projected points (†) are for the current GW only. Overall value uses the same six-factor model as Trade Analyzer.';
+}
+async function loadPlayerBoard(gw){
+ if(pbState.fetching)return;
+ const week=gw||pbState.gameweek||Math.max(1,Number(data.gameweek)||1);
+ pbState.fetching=true;$('pb-summary').textContent=`Loading GW${week} from Draft…`;
+ try{
+  let payload=pbState.cache.get(week);
+  if(!payload){const res=await fetch('/api/player-leaderboard?gw='+week,{cache:'no-store'});const json=await res.json();if(!res.ok)throw Error(json.error||'HTTP '+res.status);payload=json;pbState.cache.set(week,payload)}
+  pbState.gameweek=week;pbState.payload=payload;pbState.page=0;pbBuildControls(payload);
+  pbState.rated=pbRatePlayers(payload.players,payload.current_gameweek);
+  renderPlayerBoard();
+ }catch(err){$('pb-summary').textContent='Player leaderboard unavailable';$('pb-rows').innerHTML='<tr><td colspan="11">'+esc(err.message)+'. Verify server.py v4.2 is deployed and Draft API data is reachable.</td></tr>'}
+ finally{pbState.fetching=false}
+}
+$('pb-week').addEventListener('change',e=>loadPlayerBoard(Number(e.target.value)));
+$('pb-week-prev').addEventListener('click',()=>loadPlayerBoard(Math.max(1,(pbState.gameweek||1)-1)));
+$('pb-week-next').addEventListener('click',()=>loadPlayerBoard(Math.min(Number(data.gameweek)||38,(pbState.gameweek||1)+1)));
+for(const id of ['pb-search','pb-vs','pb-position','pb-sort','pb-owner'])$(id).addEventListener(id==='pb-search'?'input':'change',()=>{pbState.page=0;renderPlayerBoard()});
+$('pb-prev').addEventListener('click',()=>{pbState.page=Math.max(0,pbState.page-1);renderPlayerBoard()});
+$('pb-next').addEventListener('click',()=>{pbState.page++;renderPlayerBoard()});
+
+function renderAll(){renderHome();renderOverall();renderWaivers();updateStatus();if(currentView==='archive')renderArchives();if(currentView==='lineups')renderLineup();if(currentView==='trades')renderTrades();if(currentView==='freeagents')loadFreeAgents();if(currentView==='playerboard'&&pbState.payload){pbState.cache.delete(Number(data.gameweek));}}
 async function fetchData(){try{const res=await fetch('/api/status',{cache:'no-store'});if(!res.ok)throw Error(`HTTP ${res.status}`);data=await res.json();renderAll()}catch(err){$('small-status').textContent='Server unavailable';$('sync-line').textContent=`Server connection unavailable: ${err.message}. Open this page through python server.py or your Render URL.`;$('sync-line').classList.add('status-error')}}
 try{renderAll()}catch(e){console.error('Touchline initial render:',e)}
 fetchData();setInterval(fetchData,60*1000);
