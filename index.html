@@ -222,9 +222,16 @@ function renderOverall(){const table=data.overall||[];
 function renderArchives(){
  const rounds=Object.values(data.rounds||{}).sort((a,b)=>a.first-b.first);
  $('archives').innerHTML=rounds.length?rounds.map(r=>{
- const leader=r.has_both?r.standings[0]:null;
+ const standings=Array.isArray(r.standings)?r.standings:[];
+ const complete=r.has_both&&standings.length>0;
+ const leader=complete?standings[0]:null;
+ const last=complete?standings[standings.length-1]:null;
  const status=r.finished&&r.has_both?(r.verified?'VERIFIED':'PLAYED · UNVERIFIED'):r.has_both?'IN PROGRESS':'PARTIAL';
- return `<button type="button" class="arch-card" data-round="${esc(r.label)}"><span class="chip ${status==='VERIFIED'?'complete':status==='IN PROGRESS'?'current':'partial'}">${status}</span><strong>${esc(r.label)}</strong><small>${leader?`Leader: ${esc(leader.name)} · ${leader.total} pts`:'Historical data loading / unavailable'}</small></button>`}).join(''):'<div class="empty">Fetching past Gameweeks…</div>';
+ const lastTitle=r.finished?'Last place':'Currently last';
+ const archiveSummary=leader
+   ?`Leader: ${esc(leader.name)} · ${leader.total} pts<br>${last?`${lastTitle}: ${esc(last.name)} · ${last.total} pts`:''}`
+   :'Historical data loading / unavailable';
+ return `<button type="button" class="arch-card" data-round="${esc(r.label)}"><span class="chip ${status==='VERIFIED'?'complete':status==='IN PROGRESS'?'current':'partial'}">${status}</span><strong>${esc(r.label)}</strong><small>${archiveSummary}</small></button>`}).join(''):'<div class="empty">Fetching past Gameweeks…</div>';
  $('archives').querySelectorAll('[data-round]').forEach(b=>b.addEventListener('click',()=>{selectedArchive=b.dataset.round;renderArchiveDetail()}));
  if(selectedArchive)renderArchiveDetail();
 }
